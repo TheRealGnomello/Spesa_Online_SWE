@@ -1,0 +1,1 @@
+DROP TABLE IF EXISTS dettaglio_ordine, ordine, fascia_oraria, prodotto, utente CASCADE;
