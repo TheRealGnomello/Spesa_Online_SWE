@@ -68,7 +68,7 @@ public class CatalogoController {
         if (nome == null || nome.isBlank() || categoria == null || categoria.isBlank()) {
             throw new IllegalArgumentException("Nome e categoria sono obbligatori.");
         }
-        if (!Double.isFinite(prezzo) || prezzo <= 0) {
+        if (prezzo <= 0) {
             throw new IllegalArgumentException("Il prezzo deve essere maggiore di zero.");
         }
         if (disponibilita < 0) {

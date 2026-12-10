@@ -6,8 +6,8 @@ import orm.FasciaOrariaDAO;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 
 public class FasciaOrariaController {
 
@@ -19,42 +19,66 @@ public class FasciaOrariaController {
 
     public List<FasciaOraria> getFasceOrarieDisponibili() {
         try {
-            LocalDate oggi = LocalDate.now();
-            return fasciaOrariaDAO.findAll().stream()
-                    .filter(FasciaOraria::isDisponibile)
-                    .filter(fascia -> fascia.getData() != null && !fascia.getData().isBefore(oggi))
-                    .collect(Collectors.toList());
+            List<FasciaOraria> disponibili = new ArrayList<>();
+            for (FasciaOraria fascia : fasciaOrariaDAO.findAll()) {
+                if (fascia.isDisponibile()) {
+                    disponibili.add(fascia);
+                }
+            }
+            return disponibili;
         } catch (SQLException e) {
-            throw new RuntimeException("Errore durante il recupero delle fasce orarie disponibili.", e);
+            throw new RuntimeException("Errore nel recupero delle fasce orarie disponibili.", e);
         }
     }
 
     public void creaFasciaOraria(LocalDate data, LocalTime oraInizio, LocalTime oraFine, int capienzaMax) {
         if (data == null || oraInizio == null || oraFine == null) {
-            throw new IllegalArgumentException("Data e orari non possono essere nulli.");
+            throw new IllegalArgumentException("Data e orari sono obbligatori.");
         }
-        if (data.isBefore(LocalDate.now())) {
-            throw new IllegalArgumentException("La data della fascia oraria non può essere nel passato.");
-        }
-        if (!oraInizio.isBefore(oraFine)) {
-            throw new IllegalArgumentException("L'orario di inizio deve essere precedente all'orario di fine.");
-        }
-        if (capienzaMax <= 0) {
-            throw new IllegalArgumentException("La capienza massima deve essere un numero positivo.");
+        if (capienzaMax <= 0 || !oraFine.isAfter(oraInizio)) {
+            throw new IllegalArgumentException("Parametri non validi: controllare orari e capienza massima.");
         }
         try {
-            FasciaOraria nuovaFascia = new FasciaOraria(data, oraInizio, oraFine, capienzaMax, 0);
             for (FasciaOraria esistente : fasciaOrariaDAO.findAll()) {
-                if (data.equals(esistente.getData())
-                        && oraInizio.equals(esistente.getOraInizio())
-                        && oraFine.equals(esistente.getOraFine())) {
-                    throw new IllegalArgumentException("Esiste già una fascia oraria con questi data e orari.");
+                if (esistente.getData().equals(data)
+                        && esistente.getOraInizio().equals(oraInizio)
+                        && esistente.getOraFine().equals(oraFine)) {
+                    throw new IllegalArgumentException("Esiste già una fascia oraria identica per la stessa data e intervallo.");
                 }
             }
+            FasciaOraria nuovaFascia = new FasciaOraria(data, oraInizio, oraFine, capienzaMax, 0);
             fasciaOrariaDAO.add(nuovaFascia);
         } catch (SQLException e) {
-            throw new RuntimeException("Errore durante la creazione della fascia oraria.", e);
+            throw new RuntimeException("Errore nella creazione della fascia oraria.", e);
         }
     }
 
+    public void modificaFasciaOraria(FasciaOraria f) {
+        if (f == null || f.getData() == null || f.getOraInizio() == null || f.getOraFine() == null) {
+            throw new IllegalArgumentException("Fascia oraria non valida.");
+        }
+        if (f.getCapienzaMax() <= 0 || !f.getOraFine().isAfter(f.getOraInizio())) {
+            throw new IllegalArgumentException("Parametri non validi: controllare orari e capienza massima.");
+        }
+        try {
+            FasciaOraria esistente = fasciaOrariaDAO.findById(f.getId());
+            if (esistente == null) {
+                throw new IllegalArgumentException("Fascia oraria non trovata.");
+            }
+            if (f.getCapienzaMax() < esistente.getOrdiniPrenotati()) {
+                throw new IllegalArgumentException("La capienza massima non può essere inferiore agli ordini già prenotati.");
+            }
+            for (FasciaOraria altra : fasciaOrariaDAO.findAll()) {
+                if (altra.getId() != f.getId()
+                        && altra.getData().equals(f.getData())
+                        && altra.getOraInizio().equals(f.getOraInizio())
+                        && altra.getOraFine().equals(f.getOraFine())) {
+                    throw new IllegalArgumentException("Esiste già una fascia oraria identica per la stessa data e intervallo.");
+                }
+            }
+            fasciaOrariaDAO.update(f);
+        } catch (SQLException e) {
+            throw new RuntimeException("Errore nella modifica della fascia oraria.", e);
+        }
+    }
 }
